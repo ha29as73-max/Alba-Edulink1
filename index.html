@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Alba | مديرية تربية كرخ الثالثة</title>
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Alba">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#020617">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; overflow-x: hidden; }
+        .dark-theme { background-color: #020617 !important; color: #f8fafc !important; }
+        .dark-theme .bg-white { background-color: #1e293b !important; color: white; border-color: #334155; }
+        .input-style { @apply w-full p-4 rounded-2xl border-2 outline-none font-bold focus:border-blue-500 transition bg-white text-slate-900 border-gray-200; }
+        .dark-theme .input-style { background-color: #0f172a !important; color: white !important; border-color: #334155; }
+        .tg-msg { @apply p-4 rounded-[1.8rem] shadow-sm mb-4 border bg-white dark:bg-slate-800 dark:border-slate-700 relative; }
+        .scroll-v { max-height: 450px; overflow-y: auto; }
+        [x-cloak] { display: none !important; }
+        .lock-screen { position: fixed; inset: 0; background: #020617; z-index: 9999; display: flex; flex-direction: column; items-center; justify-center; }
+        
+        .table-header-box { @apply bg-gradient-to-r from-blue-600 to-indigo-600 p-1 rounded-2xl shadow-lg mb-6; }
+        .table-header-inner { @apply bg-white dark:bg-slate-800 rounded-xl p-3 flex flex-col items-center; }
+
+        /* ستايل الشات الذكي الجديد */
+        .ai-chat-box { @apply bg-slate-900/50 rounded-[2.5rem] border-2 border-blue-500/30 overflow-hidden flex flex-col h-[400px]; }
+        .ai-msg { @apply bg-slate-800 text-blue-200 p-4 rounded-2xl rounded-br-none self-start max-w-[85%] text-xs mb-3 border border-blue-900/30 shadow-sm; }
+        .user-msg { @apply bg-blue-600 text-white p-4 rounded-2xl rounded-bl-none self-end max-w-[85%] text-xs mb-3 shadow-md font-bold; }
+
+        .pinned-banner {
+            background: linear-gradient(90deg, #1e40af, #3b82f6);
+            @apply p-3 mb-4 rounded-2xl flex items-center gap-3 text-white shadow-lg border-l-4 border-white;
+            animation: slideIn 0.4s ease-out;
+        }
+        @keyframes slideIn { from { transform: translateY(-10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .settings-card { @apply bg-white dark:bg-slate-800 p-6 rounded-[2.5rem] shadow-xl border-b-4 border-blue-500 w-full; }
+        .profile-avatar-container { @apply relative w-32 h-32 mx-auto mb-4; }
+        .profile-avatar-img { @apply w-full h-full rounded-full object-cover border-4 border-blue-600 p-1 bg-white dark:bg-slate-900 shadow-2xl; }
+        .id-badge { @apply bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mt-2; }
+    </style>
+</head>
+<body x-data="app()" :class="darkMode ? 'dark-theme' : 'bg-gray-50 text-slate-900'" x-init="initSupabase()" x-cloak>
+
+    <div x-show="!isLoggedIn" class="lock-screen p-8 text-center">
+        <div class="bg-slate-900 p-8 rounded-[3rem] border-2 border-blue-500 shadow-2xl max-w-sm w-full">
+            <h1 class="text-white font-black text-3xl mb-4 italic text-blue-500">Alba</h1>
+            <input type="password" x-model="loginCode" placeholder="رمز الدخول" class="input-style text-center mb-4 tracking-[10px]">
+            <button @click="verifyLogin()" class="w-full py-4 bg-blue-600 text-white rounded-2xl font-black shadow-lg active:scale-95 uppercase">دخول المنصة 🚀</button>
+        </div>
+    </div>
+
+    <div x-show="isLoggedIn" class="max-w-[450px] mx-auto min-h-screen relative pb-32 text-right">
+        <header class="p-4 flex justify-between items-center bg-white dark:bg-slate-900 sticky top-0 z-[100] shadow-sm border-b dark:border-slate-800">
+            <button x-show="subStep !== 'main'" @click="goBack()" class="text-xl p-2 transition active:scale-75">🔙</button>
+            <div class="text-center flex-1">
+                <h1 class="font-black text-blue-600 italic text-2xl tracking-tighter">Alba</h1>
+                <p class="text-[8px] font-black opacity-50 uppercase tracking-widest" x-text="'Role: ' + getMyRoleName()"></p>
+            </div>
+            <div class="flex gap-3 items-center">
+                <button @click="darkMode = !darkMode" class="text-xl" x-text="darkMode ? '☀️' : '🌙'"></button>
+                <img :src="user.pic" @click="subStep = 'settings'" class="w-10 h-10 rounded-full border-2 border-blue-500 object-cover cursor-pointer">
+            </div>
+        </header>
+
+        <div x-show="subStep === 'main'" class="p-5 space-y-6">
+            <div @click="subStep = 'ai-chat'" class="p-6 bg-gradient-to-r from-blue-700 to-indigo-800 rounded-[2.5rem] shadow-2xl border-2 border-blue-400 flex items-center justify-between cursor-pointer active:scale-95 transition">
+                <div class="text-right">
+                    <h3 class="text-white font-black text-lg">مساعد Alba الذكي</h3>
+                    <p class="text-blue-200 text-[10px]">ابحث عن الطلاب، الدرجات، والمدرسين</p>
+                </div>
+                <span class="text-4xl">🤖</span>
+            </div>
+
+            <div class="h-44 rounded-[2.5rem] bg-slate-800 overflow-hidden relative shadow-xl border-4 border-white dark:border-slate-700">
+                <img :src="sliderImg" class="w-full h-full object-cover">
+                <div class="absolute inset-0 bg-black/40 flex flex-col items-center justify-center text-white p-4 text-center pointer-events-none">
+                    <span class="text-[12px] bg-blue-600 px-6 py-2 rounded-full font-black uppercase tracking-widest">مديرية تربية كرخ الثالثة</span>
+                </div>
+                <template x-if="isTeacher()">
+                    <label class="absolute bottom-2 right-2 bg-white/20 backdrop-blur-md p-2 rounded-full cursor-pointer border border-white/30 shadow-lg active:scale-90 transition">
+                        📸 <input type="file" @change="uploadSliderImg($event)" class="hidden">
+                    </label>
+                </template>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <template x-for="c in classes">
+                    <div @click="openClass(c)" :style="`background: ${c.color}`" class="h-24 rounded-[2rem] p-4 text-white flex flex-col justify-end shadow-lg cursor-pointer transform active:scale-95 transition text-right">
+                        <span class="font-black text-[9px] opacity-70 uppercase" x-text="c.cat"></span>
+                        <span class="font-black text-sm uppercase" x-text="c.name"></span>
+                    </div>
+                </template>
+            </div>
+
+            <div class="space-y-3">
+                <div @click="openTable('teachers')" class="h-16 bg-violet-600 p-5 rounded-2xl flex items-center justify-between text-white shadow-xl cursor-pointer">
+                    <span class="font-bold">قائمة المدرسين</span><span>👨‍🏫</span>
+                </div>
+                <div @click="openChannel('channel', '🌿 واحة الإرشاد التربوي', 'irshad')" class="h-16 bg-emerald-500 p-5 rounded-2xl flex items-center justify-between text-white shadow-xl cursor-pointer">
+                    <span class="font-bold">واحة الإرشاد التربوي</span><span>📣</span>
+                </div>
+                <div @click="openAdminLock()" class="h-16 bg-rose-600 p-5 rounded-2xl flex items-center justify-between text-white shadow-xl cursor-pointer font-black">
+                    <span>لوحة الإدارة والحماية</span><span>🔐</span>
+                </div>
+            </div>
+        </div>
+
+        <div x-show="subStep === 'ai-chat'" class="p-5 space-y-4 h-[80vh] flex flex-col">
+            <div class="text-center">
+                <h2 class="font-black text-blue-600 text-xl italic uppercase">عقل Alba الذكي</h2>
+                <p class="text-[10px] opacity-60">اسألني عن أي طالب أو مدرس في المنصة</p>
+            </div>
+
+            <div class="ai-chat-box p-4">
+                <div class="flex-1 overflow-y-auto flex flex-col" id="ai-messages-box">
+                    <template x-for="chat in aiHistory">
+                        <div :class="chat.role === 'user' ? 'user-msg' : 'ai-msg'" x-text="chat.text"></div>
+                    </template>
+                    <div x-show="aiIsTyping" class="text-[10px] text-blue-500 animate-pulse mb-4">جاري تحليل البيانات...</div>
+                </div>
+                
+                <div class="mt-4 flex gap-2">
+                    <input type="text" x-model="aiQuery" @keydown.enter="processAI()" placeholder="اكتب اسم الطالب هنا..." class="flex-1 bg-slate-800 border border-blue-900 rounded-2xl p-4 text-xs outline-none text-white font-bold">
+                    <button @click="processAI()" class="bg-blue-600 p-4 rounded-2xl text-white shadow-lg">🚀</button>
+                </div>
+            </div>
+        </div>
+
+        <div x-show="subStep === 'grades-subjects'" class="p-5">
+            <h2 class="text-center font-black text-xl text-orange-600 mb-6 bg-orange-50 dark:bg-slate-800 p-3 rounded-2xl italic uppercase">اختر المادة لعرض الدرجات</h2>
+            <div class="grid grid-cols-2 gap-3">
+                <template x-for="sub in ['اللغة العربية', 'اللغة الإنجليزية', 'الكيمياء', 'الرياضيات', 'الفيزياء', 'الأحياء']">
+                    <button @click="openTableWithSubject('grades', sub)" class="h-24 bg-orange-500 text-white rounded-[2rem] font-black shadow-lg flex items-center justify-center p-3 text-center border-b-4 border-orange-700 transition active:scale-95 text-sm uppercase" x-text="sub"></button>
+                </template>
+            </div>
+        </div>
+
+        <div x-show="subStep === 'options'" class="p-5 grid grid-cols-2 gap-4">
+            <div @click="openChannel('channel', '📚 قناة الواجبات', 'homework')" class="h-32 bg-indigo-600 rounded-[2.5rem] p-4 text-white flex flex-col items-center justify-center font-black shadow-lg transition active:scale-95 uppercase italic text-[10px]">الواجبات</div>
+            <div @click="subStep = 'grades-subjects'; lastStep = 'options';" class="h-32 bg-orange-500 rounded-[2.5rem] p-4 text-white flex flex-col items-center justify-center font-black shadow-lg transition active:scale-95 uppercase italic text-[10px]">الدرجات</div>
+            <div @click="openChannel('channel', '💬 المناقشة', 'discussion')" class="h-32 bg-pink-500 rounded-[2.5rem] p-4 text-white flex flex-col items-center justify-center font-black shadow-lg transition active:scale-95 uppercase italic text-[10px]">المناقشة</div>
+            <div @click="openTable('students')" class="h-32 bg-teal-500 rounded-[2.5rem] p-4 text-white flex flex-col items-center justify-center font-black shadow-lg transition active:scale-95 uppercase italic text-[10px]">الطلاب</div>
+        </div>
+
+        <div x-show="['grades', 'students', 'teachers'].includes(subStep)" class="p-5">
+            <div class="table-header-box">
+                <div class="table-header-inner">
+                    <input type="text" x-model="tableTitle" class="w-full bg-transparent text-center font-black text-lg outline-none focus:text-blue-500 transition px-2 uppercase" placeholder="عنوان القائمة" :disabled="!isTeacher()">
+                </div>
+            </div>
+            <div class="bg-white dark:bg-slate-800 p-6 rounded-[2.5rem] shadow-2xl border-b-8 border-blue-500">
+                <div class="scroll-v space-y-3">
+                    <template x-for="(row, idx) in tableData" :key="idx">
+                        <div class="flex gap-2 items-center">
+                            <input x-model="row.name" :disabled="!isTeacher()" :placeholder="subStep === 'teachers' ? 'اسم المدرس' : 'الاسم الكامل'" class="flex-1 bg-gray-100 dark:bg-slate-700 p-4 rounded-2xl font-bold text-xs outline-none text-right">
+                            <template x-if="subStep === 'grades'">
+                                <input x-model="row.mark" :disabled="!isTeacher()" placeholder="0" class="w-16 bg-blue-600 text-white p-4 rounded-2xl font-black text-center">
+                            </template>
+                            <template x-if="subStep === 'teachers'">
+                                <input x-model="row.subject" :disabled="!isTeacher()" placeholder="المادة" class="w-32 bg-blue-100 dark:bg-slate-900 p-4 rounded-2xl font-black text-center text-[10px]">
+                            </template>
+                            <button x-show="isTeacher()" @click="tableData.splice(idx, 1)" class="text-red-500 text-2xl font-bold px-2">×</button>
+                        </div>
+                    </template>
+                </div>
+                <div class="flex gap-2 mt-6" x-show="isTeacher()">
+                    <button @click="addRow()" class="flex-1 p-4 border-2 border-dashed border-blue-400 rounded-2xl font-black text-xs text-blue-600 uppercase">+ سطر</button>
+                    <button @click="saveTableToCloud()" class="bg-blue-600 text-white px-6 rounded-2xl font-black text-xs shadow-lg">حفظ ☁️</button>
+                </div>
+            </div>
+        </div>
+
+        <div x-show="subStep === 'channel'" class="p-4 flex flex-col h-[85vh]">
+            <div class="flex items-center justify-between mb-2 bg-white dark:bg-slate-800 p-3 rounded-2xl border-b-4 border-blue-500 shadow-sm">
+                <span class="font-black text-blue-600 text-xs italic uppercase text-right" x-text="channelTitle"></span>
+            </div>
+            <div class="flex-1 overflow-y-auto px-1 space-y-4" id="chat-box">
+                <template x-for="msg in currentChannelMsgs" :key="msg.id">
+                    <div class="tg-msg">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="flex items-center gap-2">
+                                <img :src="msg.userPic" class="w-10 h-10 rounded-full object-cover border-2 border-blue-400">
+                                <div><span class="text-[10px] font-black text-blue-600 block text-right uppercase" x-text="msg.userName"></span><span class="text-[7px] opacity-40 block text-right uppercase" x-text="msg.time || 'الآن'"></span></div>
+                            </div>
+                            <div class="flex gap-2">
+                                <button x-show="canDelete(msg)" @click="deleteMsg(msg.id)" class="text-red-500 text-[10px] font-black">حذف</button>
+                            </div>
+                        </div>
+                        <p class="font-bold text-sm mb-1 whitespace-pre-wrap leading-relaxed text-right" x-text="msg.text"></p>
+                        <template x-if="msg.image"><img :src="msg.image" class="w-full rounded-2xl mt-2 border border-blue-200 shadow-sm"></template>
+                    </div>
+                </template>
+            </div>
+            <div class="mt-4 bg-white dark:bg-slate-900 p-4 rounded-[2.5rem] shadow-2xl border-2 border-blue-500">
+                <textarea x-model="postText" placeholder="اكتب رسالتك..." class="w-full bg-transparent outline-none font-bold text-sm h-12 text-right resize-none"></textarea>
+                <div class="flex gap-2 mt-2">
+                    <button @click="sendToChannel()" class="flex-1 bg-blue-600 text-white py-3 rounded-2xl font-black shadow-lg transition active:scale-95 uppercase">نشر 🚀</button>
+                    <label class="bg-slate-100 dark:bg-slate-800 p-3 rounded-2xl cursor-pointer">🖼️ <input type="file" @change="handleMsgImage($event)" class="hidden"></label>
+                </div>
+            </div>
+        </div>
+
+        <div x-show="subStep === 'settings'" class="p-6 space-y-8 text-center flex flex-col items-center">
+            <h2 class="font-black text-3xl text-blue-600 uppercase italic tracking-tighter">إعدادات ملفي</h2>
+            <div class="settings-card">
+                <div class="profile-avatar-container">
+                    <img :src="user.pic" class="profile-avatar-img">
+                    <label class="absolute bottom-0 right-0 bg-blue-600 p-2 rounded-full cursor-pointer border-2 border-white shadow-lg active:scale-90 transition">
+                        📸 <input type="file" @change="uploadProfilePic($event)" class="hidden">
+                    </label>
+                </div>
+                <div class="id-badge mx-auto w-fit" x-text="user.id"></div>
+                <div class="mt-8 space-y-5 text-right">
+                    <input type="text" x-model="user.name" class="input-style text-right bg-gray-50 dark:bg-slate-900" placeholder="اسمك">
+                    <textarea x-model="user.bio" class="input-style h-24 text-right bg-gray-50 dark:bg-slate-900 pt-4" placeholder="تحدث عن نفسك..."></textarea>
+                    <button @click="saveProfile()" class="w-full py-5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-[2rem] font-black shadow-xl uppercase active:scale-95 transition-all">حفظ ✅</button>
+                </div>
+            </div>
+        </div>
+
+        <div x-show="subStep === 'lectures-classes'" class="p-5 space-y-4 text-center">
+            <h2 class="font-black text-xl text-blue-600 underline italic mb-4 uppercase">📖 مكتبة المحاضرات</h2>
+            <div class="grid grid-cols-2 gap-3">
+                <template x-for="c in classes">
+                    <button @click="openLectureSubjects(c)" class="h-20 bg-white dark:bg-slate-800 rounded-2xl font-black shadow-md border-b-4 border-blue-500 transition active:scale-95 uppercase text-xs" x-text="c.name"></button>
+                </template>
+            </div>
+        </div>
+
+        <div x-show="subStep === 'lectures-subjects'" class="p-5">
+            <h2 class="text-center font-black text-xl text-blue-600 mb-6 bg-blue-50 dark:bg-slate-800 p-3 rounded-2xl italic uppercase" x-text="'مواد ' + selectedClass.name"></h2>
+            <div class="grid grid-cols-2 gap-3">
+                <template x-for="sub in ['عربي', 'إنجليزي', 'رياضيات', 'كيمياء', 'فيزياء', 'أحياء']">
+                    <button @click="viewLectureContent(sub)" class="h-24 bg-slate-900 text-white rounded-[2rem] font-black shadow-lg flex items-center justify-center p-3 text-center border-b-4 border-slate-700 transition active:scale-95 text-sm uppercase" x-text="sub"></button>
+                </template>
+            </div>
+        </div>
+
+        <div x-show="subStep === 'lectures-view'" class="p-5 space-y-4">
+            <div class="bg-blue-600 p-4 rounded-2xl text-white text-center font-black shadow-lg mb-4">
+                <h3 x-text="'محاضرة: ' + selectedSubject"></h3>
+                <p class="text-[10px] opacity-80" x-text="selectedClass.name"></p>
+            </div>
+            <template x-for="lesson in currentLessons">
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-xl border-r-4 border-blue-500 text-right">
+                    <h4 class="font-black text-blue-600 mb-2" x-text="lesson.title"></h4>
+                    <p class="text-xs font-bold text-slate-500 dark:text-slate-400 mb-4" x-text="lesson.desc"></p>
+                    <a :href="lesson.url" target="_blank" class="block w-full py-3 bg-red-600 text-white rounded-xl font-black text-center shadow-md active:scale-95 transition">مشاهدة على YouTube 📺</a>
+                </div>
+            </template>
+        </div>
+
+        <div x-show="subStep === 'sections'" class="p-5 flex flex-col gap-4 text-center">
+            <h2 class="p-4 bg-blue-600 text-white rounded-2xl font-black shadow-lg uppercase" x-text="selectedClass.name"></h2>
+            <template x-for="s in ['أ', 'ب', 'ج']">
+                <button @click="openSection(s)" class="h-20 bg-white dark:bg-slate-800 rounded-[1.5rem] shadow-md font-black text-xl border-b-4 border-blue-200 transition active:scale-95 text-center">شعبة <span class="text-blue-600" x-text="s"></span></button>
+            </template>
+        </div>
+
+        <div x-show="subStep === 'admin-panel'" class="p-5 space-y-6 pb-20 text-right">
+            <div class="bg-white dark:bg-slate-800 p-6 rounded-[2.5rem] shadow-2xl border-4 border-rose-500">
+                <h3 class="font-black text-center text-rose-600 mb-6 text-xl uppercase italic">رفع الصلاحيات</h3>
+                <div class="space-y-4">
+                    <input type="text" x-model="targetID" placeholder="ID العضو" class="input-style text-center uppercase">
+                    <input type="text" x-model="targetName" placeholder="اسم العضو" class="input-style text-center">
+                    <select x-model="targetRole" class="input-style text-sm font-bold text-center">
+                        <option value="admin">رتبة: أدمن شعبة 🛡️</option>
+                        <option value="teacher">رتبة: معلم كامل 👑</option>
+                    </select>
+                    <button @click="promoteUser()" class="w-full py-4 bg-rose-600 text-white rounded-2xl font-black shadow-lg active:scale-95 uppercase">ترقية ✅</button>
+                </div>
+            </div>
+        </div>
+
+        <nav class="fixed bottom-6 left-6 right-6 h-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl flex items-center justify-around z-[100] border border-white/10">
+            <button @click="subStep = 'settings'; lastStep = 'main';" class="text-2xl hover:scale-125 transition">⚙️</button>
+            <button @click="subStep = 'lectures-classes'; lastStep = 'main';" class="text-2xl hover:scale-125 transition">📖</button>
+            <button @click="subStep = 'main'; lastStep = 'main';" class="text-2xl hover:scale-125 transition">🏠</button>
+        </nav>
+    </div>
+
+    <script>
+        function app() {
+            return {
+                supaUrl: 'https://gyrwpkenpziwteihiphg.supabase.co',
+                supaKey: 'sb_publishable_EQjV03RchtEaFJs9Q393-w_xW1m6xj4',
+                supabase: null,
+                subStep: 'main', lastStep: 'main', darkMode: true, isLoggedIn: localStorage.getItem('alba_access') === 'true',
+                loginCode: '', postText: '', tempImg: null, tableTitle: '', targetID: '', targetName: '', targetRole: 'admin',
+                allAdmins: [],
+                user: JSON.parse(localStorage.getItem('alba_user')) || { id: 'ID-9734', name: 'علي حسين علوان', bio: 'مالك منصة Alba', pic: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png' },
+                
+                // متغيرات المساعد الذكي
+                aiQuery: '', aiIsTyping: false,
+                aiHistory: [{role: 'ai', text: 'مرحباً بك! أنا مساعد Alba الذكي. اكتب لي اسم أي طالب أو مدرس لأزودك بكامل بياناته من درجات ومعرفات.'}],
+
+                classes: [
+                    {name:'الأول متوسط', color:'#6366f1', cat:'متوسط'}, {name:'الثاني متوسط', color:'#8b5cf6', cat:'متوسط'}, {name:'الثالث متوسط', color:'#ec4899', cat:'متوسط'},
+                    {name:'الرابع إعدادي', color:'#3b82f6', cat:'إعدادي'}, {name:'الخامس إعدادي', color:'#10b981', cat:'إعدادي'}, {name:'السادس إعدادي', color:'#f59e0b', cat:'إعدادي'}
+                ],
+                selectedClass: {}, selectedSection: '', selectedSubject: '', channelTitle: '', currentChannelMsgs: [], tableData: [],
+                sliderImg: 'https://i.imgur.com/BMjAcGi_d.webp?maxwidth=760&fidelity=grand',
+                currentLessons: [],
+                lecturesDatabase: {
+                    'عربي': [{title: 'قواعد اللغة العربية', desc: 'شرح مفصل لموضوع المبتدأ والخبر.', url: 'https://www.youtube.com/results?search_query=اللغة+العربية+التلفزيون+التربوي'}],
+                    'إنجليزي': [{title: 'Grammar Unit 1', desc: 'توضيح قواعد الوحدة الأولى.', url: 'https://www.youtube.com/results?search_query=English+Unit+1+Iraq'}],
+                    'رياضيات': [{title: 'شرح الفصل الأول', desc: 'حل أمثلة الكتاب.', url: 'https://www.youtube.com/results?search_query=رياضيات+التلفزيون+التربوي'}],
+                    'كيمياء': [{title: 'أساسيات الكيمياء', desc: 'الجدول الدوري والروابط.', url: 'https://www.youtube.com/results?search_query=كيمياء+العراق'}],
+                    'فيزياء': [{title: 'فيزياء الفصل الأول', desc: 'شرح القوانين الفيزيائية.', url: 'https://www.youtube.com/results?search_query=فيزياء+التلفزيون+التربوي'}],
+                    'أحياء': [{title: 'علم الأحياء والخلية', desc: 'دراسة تركيب الخلية.', url: 'https://www.youtube.com/results?search_query=احياء+العراق'}]
+                },
+
+                teachersData: [
+                    {name: 'ست انوار', subject: 'حاسوب'},
+                    {name: 'ست شيماء', subject: 'اللغه الانجليزيه'},
+                    {name: 'دكتور غيث', subject: 'رياضيات'},
+                    {name: 'استاذ حسام', subject: 'كيمياء'},
+                    {name: 'ست انتضار', subject: 'احياء'},
+                    {name: 'احمد نجم', subject: 'الفيزياء'}
+                ],
+
+                schoolData: {
+                    'الأول متوسط_أ': [{name:'كرار حيدر جاسم', mark:'85'}, {name:'مصطفى رعد كريم', mark:'72'}, {name:'منتظر فلاح حسن', mark:'91'}, {name:'حسين علي مطر', mark:'66'}, {name:'زيد جاسم ناصر', mark:'80'}],
+                    'الأول متوسط_ب': [{name:'مرتضى كامل عبد', mark:'94'}, {name:'ياسين طه ياسين', mark:'88'}, {name:'سيف عمار لفتة', mark:'70'}, {name:'عباس صبحي جبار', mark:'61'}, {name:'حمزة كريم داخل', mark:'79'}],
+                    'الأول متوسط_ج': [{name:'جعفر صادق لؤي', mark:'75'}, {name:'حسن هادي راضي', mark:'100'}, {name:'قاسم مكي رضا', mark:'82'}, {name:'علاء محمد سليم', mark:'93'}, {name:'مقتدى نصيف منير', mark:'87'}],
+                    'الثاني متوسط_أ': [{name:'زيدون خالد وليد', mark:'89'}, {name:'أمير ستار جبار', mark:'74'}, {name:'باقر سعد نوري', mark:'92'}, {name:'فهد عيسى مطر', mark:'68'}, {name:'ضرغام علي حسين', mark:'81'}],
+                    'الثاني متوسط_ب': [{name:'رضا جواد كاظم', mark:'96'}, {name:'ليث عبد الستار', mark:'83'}, {name:'مهدي صالح مهدي', mark:'77'}, {name:'وسام قاسم حميد', mark:'85'}, {name:'نزار صبري فالح', mark:'90'}],
+                    'الثاني متوسط_ج': [{name:'إبراهيم خليل كامل', mark:'71'}, {name:'أحمد محمود شاكر', mark:'98'}, {name:'حيدر فاضل عباس', mark:'65'}, {name:'عثمان ضياء حمد', mark:'73'}, {name:'مصطفى وليد حميد', mark:'84'}],
+                    'الثالث متوسط_أ': [{name:'يوسف صدام كاطع', mark:'87'}, {name:'منير فوزي حاتم', mark:'76'}, {name:'سجاد ثامر علي', mark:'94'}, {name:'أزاد رشيد بكر', mark:'82'}, {name:'بشار نافع صبري', mark:'69'}],
+                    'الثالث متوسط_ب': [{name:'طه مخلص حميد', mark:'91'}, {name:'رافد ناظم جاسم', mark:'75'}, {name:'فلاح حكيم جواد', mark:'80'}, {name:'غيث بشار كامل', mark:'88'}, {name:'مؤمل إياد عبد', mark:'95'}],
+                    'الثالث متوسط_ج': [{name:'حكيم لفتة جبار', mark:'70'}, {name:'كاظم حليم ناصر', mark:'86'}, {name:'وليد خالد عباس', mark:'92'}, {name:'صباح عبد الأمير', mark:'64'}, {name:'ضياء سالم مطر', mark:'78'}],
+                    'الرابع إعدادي_أ': [{name:'ذو الفقار حكيم', mark:'89'}, {name:'أسامة سعدون شاكر', mark:'74'}, {name:'باسم محمد غالي', mark:'91'}, {name:'عمار ياسر عيسى', mark:'83'}, {name:'نوري فالح صقر', mark:'77'}],
+                    'الرابع إعدادي_ب': [{name:'علي حسين علوان', mark:'100'}, {name:'علي عمار عبدالحسين', mark:'98'}, {name:'علي ليث علي', mark:'95'}, {name:'حيدر ستار جبار', mark:'88'}, {name:'محمد باقر سعد', mark:'92'}],
+                    'الرابع إعدادي_ج': [{name:'سامي رافع محمود', mark:'85'}, {name:'فاروق جاسم نوري', mark:'72'}, {name:'إيهاب مطر داخل', mark:'90'}, {name:'بهاء حامد راضي', mark:'81'}, {name:'رائد مكي حيدر', mark:'79'}],
+                    'الخامس إعدادي_أ': [{name:'عبد الله ضياء', mark:'94'}, {name:'خالد جمال كمال', mark:'86'}, {name:'ماجد عبد الرضا', mark:'73'}, {name:'هيثم صبري كريم', mark:'80'}, {name:'قصي حاتم مطر', mark:'88'}],
+                    'الخامس إعدادي_ب': [{name:'عادل حميد فالح', mark:'91'}, {name:'باسم لؤي صبحي', mark:'84'}, {name:'سعدون شاكر حقي', mark:'75'}, {name:'بدر ناصر بدر', mark:'96'}, {name:'فارس مهدي علي', mark:'82'}],
+                    'الخامس إعدادي_ج': [{name:'ناظم غزال منير', mark:'70'}, {name:'مازن فوزي حليم', mark:'89'}, {name:'كمال إبراهيم حسن', mark:'93'}, {name:'ثائر قحطان فؤاد', mark:'77'}, {name:'لؤي جاسم محمد', mark:'85'}],
+                    'السادس إعدادي_أ': [{name:'عقيل صبار حيدر', mark:'98'}, {name:'ضياء بشير كاظم', mark:'92'}, {name:'حميد مجيد قاسم', mark:'87'}, {name:'جاسم محمد نوري', mark:'95'}, {name:'رعد صالح مهدي', mark:'90'}],
+                    'السادس إعدادي_ب': [{name:'فؤاد سالم حامد', mark:'88'}, {name:'وائل جلال عبد', mark:'81'}, {name:'يحيى زكريا يحيى', mark:'94'}, {name:'صادق جعفر علي', mark:'85'}, {name:'هادي مطر راضي', mark:'79'}],
+                    'السادس إعدادي_ج': [{name:'قحطان عدنان حسن', mark:'91'}, {name:'شاكر محمود فلاح', mark:'74'}, {name:'سلمان داود غانم', mark:'83'}, {name:'رياض قاسم رضا', mark:'80'}, {name:'فوزي كامل داخل', mark:'86'}]
+                },
+
+                // دالة محرك البحث الذكي (AI Brain)
+                processAI() {
+                    if (!this.aiQuery) return;
+                    let q = this.aiQuery;
+                    this.aiHistory.push({ role: 'user', text: q });
+                    this.aiQuery = '';
+                    this.aiIsTyping = true;
+
+                    setTimeout(() => {
+                        let response = "عذراً، لم أجد معلومات دقيقة حول هذا السؤال في قاعدة بيانات تربية كرخ الثالثة. يرجى التأكد من كتابة الاسم بشكل صحيح.";
+                        
+                        // البحث في المدرسين
+                        let teacher = this.teachersData.find(t => q.includes(t.name) || t.name.includes(q));
+                        if (teacher) {
+                            response = `✅ الأستاذ ${teacher.name} هو مدرس مادة ${teacher.subject} في منصة Alba.`;
+                        } else {
+                            // البحث في الطلاب
+                            let foundStudent = null;
+                            let studentClass = "";
+                            for (let cls in this.schoolData) {
+                                let s = this.schoolData[cls].find(st => q.includes(st.name) || st.name.includes(q));
+                                if (s) {
+                                    foundStudent = s;
+                                    studentClass = cls;
+                                    break;
+                                }
+                            }
+
+                            if (foundStudent) {
+                                response = `📊 تقرير الطالب:\nالاسم: ${foundStudent.name}\nالصف: ${studentClass.replace('_', ' شعبة ')}\nالدرجة: ${foundStudent.mark}\nالحالة: ${foundStudent.mark >= 50 ? 'ناجح ✅' : 'يحتاج متابعة ⚠️'}`;
+                            }
+                        }
+
+                        this.aiHistory.push({ role: 'ai', text: response });
+                        this.aiIsTyping = false;
+                        
+                        this.$nextTick(() => {
+                            let box = document.getElementById('ai-messages-box');
+                            box.scrollTop = box.scrollHeight;
+                        });
+                    }, 800);
+                },
+
+                async initSupabase() {
+                    this.supabase = window.supabase.createClient(this.supaUrl, this.supaKey);
+                    await this.loadAdmins();
+                    await this.loadSliderFromCloud();
+                    this.supabase.channel('messages').on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => this.loadMessages()).subscribe();
+                },
+
+                goBack() {
+                    const steps = {
+                        'admin-panel': 'main', 'settings': 'main', 'lectures-classes': 'main', 'sections': 'main',
+                        'lectures-subjects': 'lectures-classes', 'options': 'sections', 'grades-subjects': 'options',
+                        'grades': 'grades-subjects', 'students': 'options', 'channel': this.lastStep, 'teachers': 'main',
+                        'lectures-view': 'lectures-subjects', 'ai-chat': 'main'
+                    };
+                    this.subStep = steps[this.subStep] || 'main';
+                },
+
+                viewLectureContent(sub) {
+                    this.selectedSubject = sub;
+                    this.currentLessons = this.lecturesDatabase[sub] || [];
+                    this.subStep = 'lectures-view';
+                },
+
+                async saveTableToCloud() {
+                    const key = `${this.subStep}_${this.selectedClass.name}_${this.selectedSection}_${this.selectedSubject}`;
+                    const { error } = await this.supabase.from('cloud_tables').upsert([{ table_id: key, title: this.tableTitle, data: this.tableData }]);
+                    if(!error) alert("تم الحفظ بنجاح ✅");
+                },
+
+                async loadTableFromCloud() {
+                    if(this.subStep === 'teachers') {
+                        this.tableData = JSON.parse(JSON.stringify(this.teachersData));
+                        this.tableTitle = 'قائمة المدرسين المعتمدة';
+                        return;
+                    }
+                    const key = `${this.selectedClass.name}_${this.selectedSection}`;
+                    if(this.schoolData[key]) {
+                        this.tableData = JSON.parse(JSON.stringify(this.schoolData[key]));
+                        this.tableTitle = this.subStep === 'grades' ? `درجات ${this.selectedSubject}` : `طلاب شعبة ${this.selectedSection}`;
+                    } else {
+                        const keyCloud = `${this.subStep}_${this.selectedClass.name}_${this.selectedSection}_${this.selectedSubject}`;
+                        const { data } = await this.supabase.from('cloud_tables').select('*').eq('table_id', keyCloud).single();
+                        this.tableTitle = data ? data.title : 'قائمة جديدة';
+                        this.tableData = data ? data.data : [];
+                    }
+                },
+
+                async uploadSliderImg(e) {
+                    const r = new FileReader();
+                    r.onload = async (ev) => {
+                        await this.supabase.from('app_settings').upsert([{ id: 'global_slider', slider_url: ev.target.result }]);
+                        this.sliderImg = ev.target.result;
+                        alert("✅ تم التحديث!");
+                    };
+                    r.readAsDataURL(e.target.files[0]);
+                },
+
+                async loadSliderFromCloud() {
+                    const { data } = await this.supabase.from('app_settings').select('slider_url').eq('id', 'global_slider').single();
+                    if(data) this.sliderImg = data.slider_url;
+                },
+
+                async loadAdmins() { const { data } = await this.supabase.from('admins').select('*'); this.allAdmins = data || []; },
+                getMyRoleName() { return this.user.id === 'ID-9734' ? 'OWNER 👑' : (this.allAdmins.find(a => a.user_id === this.user.id)?.role.toUpperCase() || 'STUDENT'); },
+                isTeacher() { return this.user.id === 'ID-9734' || this.allAdmins.find(a => a.user_id === this.user.id)?.role === 'teacher'; },
+                
+                async sendToChannel() {
+                    if(!this.postText && !this.tempImg) return;
+                    const key = `ch_${this.selectedClass.name}_${this.selectedSubject || this.selectedSection}`;
+                    await this.supabase.from('messages').insert([{ channel_key: key, userId: this.user.id, userName: this.user.name, userPic: this.user.pic, text: this.postText, image: this.tempImg, time: new Date().toLocaleTimeString('ar-EG') }]);
+                    this.postText = ''; this.tempImg = null; this.loadMessages();
+                },
+
+                async loadMessages() {
+                    const key = `ch_${this.selectedClass.name}_${this.selectedSubject || this.selectedSection}`;
+                    
+                    if(this.selectedSubject === 'irshad') {
+                        this.currentChannelMsgs = [{id:99, userName: 'أستاذ محمد الغراوي', text: 'عطلة ربيعية سعيدة ورمضان كريم مسبقاً لجميع طلابنا الأعزاء 🌙✨', userPic: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png', time:'08:00 AM'}];
+                        return;
+                    }
+
+                    const students = this.schoolData[`${this.selectedClass.name}_${this.selectedSection}`] || [];
+                    if(students.length > 0) {
+                        if(this.selectedSubject === 'homework') {
+                            const student = students[Math.floor(Math.random()*students.length)];
+                            this.currentChannelMsgs = [{
+                                id: 101, userName: student.name, userPic: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
+                                text: `واجبات اليوم:\n1. الرياضيات: ص ${Math.floor(Math.random()*50)+1}\n2. الكيمياء: ص ${Math.floor(Math.random()*50)+60}\n3. الإنجليزية: ص ${Math.floor(Math.random()*20)+10}`
+                            }];
+                            return;
+                        } else if(this.selectedSubject === 'discussion') {
+                            this.currentChannelMsgs = [
+                                {id:201, userName: students[0].name, text: 'شباب شوكت نبدأ نقرأ للفصل الثاني؟', userPic: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png'},
+                                {id:202, userName: students[1].name, text: 'أنا بدأت بالرياضيات، المادة سهلة هالمرة', userPic: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png'},
+                                {id:203, userName: students[2].name, text: 'عاشت إيدك، باجر نراجع الكيمياء سوية', userPic: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png'}
+                            ];
+                            return;
+                        }
+                    }
+
+                    const { data } = await this.supabase.from('messages').select('*').eq('channel_key', key).order('created_at', { ascending: false });
+                    this.currentChannelMsgs = data || [];
+                },
+
+                openTableWithSubject(type, subject) { this.selectedSubject = subject; this.openTable(type); },
+                openTable(type) { this.subStep = type; this.loadTableFromCloud(); },
+                addRow() { this.tableData.push(this.subStep === 'teachers' ? {name:'', subject:''} : {name:'', mark:'0'}); },
+                verifyLogin() { if(this.loginCode === '9797998') { this.isLoggedIn = true; localStorage.setItem('alba_access', 'true'); this.initSupabase(); } },
+                saveProfile() { localStorage.setItem('alba_user', JSON.stringify(this.user)); alert('✅ تم الحفظ'); },
+                uploadProfilePic(e) { 
+                    const r = new FileReader(); 
+                    r.onload = (ev) => { this.user.pic = ev.target.result; }; 
+                    r.readAsDataURL(e.target.files[0]); 
+                },
+                openClass(c) { this.selectedClass = c; this.subStep = 'sections'; },
+                openSection(s) { this.selectedSection = s; this.subStep = 'options'; },
+                openLectureSubjects(c) { this.selectedClass = c; this.subStep = 'lectures-subjects'; },
+                openChannel(step, title, sub = '') { this.lastStep = this.subStep; this.channelTitle = title; this.selectedSubject = sub; this.subStep = step; this.loadMessages(); },
+                handleMsgImage(e) { const r = new FileReader(); r.onload = (ev) => this.tempImg = ev.target.result; r.readAsDataURL(e.target.files[0]); },
+                openAdminLock() { if(prompt('رمز الإدارة:') === '79581724') { this.subStep = 'admin-panel'; } },
+                canDelete(msg) { return this.isTeacher() || msg.userId === this.user.id; },
+                async deleteMsg(id) { if(confirm('حذف؟')) { await this.supabase.from('messages').delete().eq('id', id); this.loadMessages(); } }
+            }
+        }
+    </script>
+</body>
+</html>
